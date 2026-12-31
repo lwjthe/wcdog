@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.syso binary
+cmd/wcdog-center/ui/** linguist-generated=true

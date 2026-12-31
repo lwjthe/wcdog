@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 414 162" shape-rendering="geometricPrecision">
+  <defs>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="16" height="16" x="92" y="8">
+      <circle cx="8" cy="8" r="1" fill="#92d6c6"/>
+    </pattern>
+  </defs>
+  <path fill="url(#grid)" opacity=".72" d="M92 8h322v127H92z"/>
+  <circle cx="291" cy="102" r="98" fill="#def3ed"/>
+  <circle cx="291" cy="102" r="66" fill="#b4e5d8"/>
+  <g stroke="#91d6c4" fill="none" stroke-linejoin="round">
+    <circle cx="291" cy="102" r="98"/>
+    <circle cx="291" cy="102" r="83"/>
+    <path d="M46 96h68l8-14 9 33 12-52 8 33h65m143 0h21l6-18 6 32 6-14h16"/>
+  </g>
+  <path fill="#a9dbcF" d="M45 162l89-24 67 7 73-22 48 6 52-16 40 7v42z"/>
+  <path fill="#7fc6b7" d="M110 162l55-8 46 4 87-12 77-3 39-7v26z"/>
+  <g stroke-linejoin="round">
+    <path fill="#153d44" stroke="#153d44" stroke-width="3"
+      d="M199 166l42-34 16-43-12-63 39 31 22-4 28-35-3 47 12 19 30 11-6 14-18 10-30 2-18 45z"/>
+    <path fill="#367876" d="M307 54l22-27-3 39z"/>
+    <path fill="#215058" d="M255 74l29-17 22-4 25 13-21 4-16 35-16-21z"/>
+    <path fill="#52a89c" d="M249 34l26 21-18 19z"/>
+    <path fill="#285861" d="M199 166l44-34 33-48 18 21-14 42-45 19z"/>
+    <path fill="#f9e3b9" d="M270 166l25-66 12-16 15 1 9 7 11-9 29 13-6 12-16 10-31 2-18 46z"/>
+    <path fill="#fff6df" d="M298 97l14 2 18 10 15 4 18-4-14 9-31 2-18 46h-13l20-48z"/>
+    <path fill="#14323b" d="M359 91l16 4-7 11-6-4z"/>
+    <path d="M332 106l13 5 18-3" fill="none" stroke="#153d44" stroke-linecap="round" stroke-width="2.5"/>
+    <path fill="#f5be68" d="M321 73l9-1 4 5-13-1z"/>
+    <path fill="#102c34" d="M319 83l7-6 9 1-4 11z"/>
+    <circle fill="#fff" cx="329" cy="82" r="2.2"/>
+    <path fill="#108c78" stroke="#106658" stroke-width="1.5" d="M239 131l6-14 67 25-6 13z"/>
+    <path d="M243 122l67 25" stroke="#7ad6bd" stroke-width="2"/>
+    <circle fill="#ffd18b" stroke="#153d44" stroke-width="2" cx="294" cy="149" r="8.5"/>
+    <path d="M291 149l2.5 2.5 4-5" stroke="#905622" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>
