@@ -16,17 +16,14 @@ const lockTaskScript = schedulerSession + `
 $name='WCDog-Lock-'+$sid
 $description='WCDog interactive logon lock v1'
 ` + findTask + `
-function Resolve-SidValue($value) {
- if($value -eq $sid){return $sid}
- return ([Security.Principal.NTAccount]::new($value)).Translate([Security.Principal.SecurityIdentifier]).Value
-}
-function Read-LockDelay($d) {
+function Read-LockDelay($d,[string]$registration) {
  if($d.RegistrationInfo.Description -cne $description -or $d.Actions.Count -ne 1 -or $d.Triggers.Count -ne 1){throw 'Unrecognized WCDog lock task'}
  $a=$d.Actions.Item(1)
  $tr=$d.Triggers.Item(1)
  if($a.Type -ne 0 -or $a.Path -ne $exe -or $a.Arguments -cne '--lock-on-login' -or $a.WorkingDirectory){throw 'Unexpected lock action'}
  if($tr.Type -ne 9 -or !$tr.Enabled -or $tr.Repetition.Interval -or $tr.StartBoundary -or $tr.EndBoundary){throw 'Unexpected lock trigger'}
- if($d.Principal.LogonType -ne 3 -or $d.Principal.RunLevel -ne 0 -or (Resolve-SidValue $d.Principal.UserId) -ne $sid -or (Resolve-SidValue $tr.UserId) -ne $sid){throw 'Unexpected lock account'}
+ if($d.Principal.LogonType -ne 3 -or $d.Principal.RunLevel -ne 0){throw 'Unexpected lock account'}
+ Assert-TaskAccounts $registration
  if($d.Settings.AllowDemandStart -or $d.Settings.RestartCount -ne 0 -or $d.Settings.StartWhenAvailable -or $d.Settings.RunOnlyIfIdle -or $d.Settings.RunOnlyIfNetworkAvailable -or $d.Settings.DisallowStartIfOnBatteries -or $d.Settings.StopIfGoingOnBatteries){throw 'Unexpected lock conditions'}
  switch ([string]$tr.Delay) {
   '' {return '0'}
@@ -61,10 +58,10 @@ if($op -eq 'preview'){
   $d=New-LockDefinition $seconds
   $copy=$sch.NewTask(0)
   $copy.XmlText=$d.XmlText
-  if((Read-LockDelay $copy) -ne $seconds){throw 'Bad lock definition'}
+  if((Read-LockDelay $copy $copy.XmlText) -ne $seconds){throw 'Bad lock definition'}
   $copy.Actions.Item(1).Arguments='--unexpected'
   $rejected=$false
-  try{$null=Read-LockDelay $copy}catch{$rejected=$true}
+  try{$null=Read-LockDelay $copy $copy.XmlText}catch{$rejected=$true}
   if(!$rejected){throw 'Accepted a foreign action'}
  }
  'valid'
@@ -72,7 +69,7 @@ if($op -eq 'preview'){
 }
 $state='off'
 if($null -ne $t){
- $state=Read-LockDelay $t.Definition
+ $state=Read-LockDelay $t.Definition $t.Xml
  if(!$t.Enabled){$state='disabled'}
 }
 if($op -eq 'status'){$state; exit 0}
@@ -83,11 +80,11 @@ if($op -eq 'off'){
 }
 if($op -notin '0','5','10'){throw 'Unsupported lock delay'}
 $d=New-LockDefinition $op
-if((Read-LockDelay $d) -ne $op){throw 'Invalid lock task'}
+if((Read-LockDelay $d $d.XmlText) -ne $op){throw 'Invalid lock task'}
 $mode=2
 if($null -ne $t){$mode=4}
 $result=$root.RegisterTaskDefinition($name,$d,$mode,$sid,$null,3)
-if(!$result.Enabled -or (Read-LockDelay $result.Definition) -ne $op){throw 'Could not verify saved task'}
+if(!$result.Enabled -or (Read-LockDelay $result.Definition $result.Xml) -ne $op){throw 'Could not verify saved task'}
 $op
 `
 

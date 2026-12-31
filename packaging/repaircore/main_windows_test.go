@@ -23,6 +23,9 @@ func TestPinnedUpgrade(t *testing.T) {
 	if p, err = selectUpdate(webBeforeSmoothing, "", web); err != nil || p.current || p.backup != "WCDog.before-smoothing.exe" || p.digest != web {
 		t.Fatal("UI upgrade must use a separate backup", p, err)
 	}
+	if p, err = selectUpdate(webBeforeTaskIdentity, "", web); err != nil || p.current || p.backup != "WCDog.before-task-identity.exe" || p.source != "WCDog-Web.exe" || p.digest != web {
+		t.Fatal("task identity hotfix", p, err)
+	}
 	for _, bad := range [][3]string{
 		{previous, "", web}, {strings.Repeat("a", 64), "", web},
 		{"", "", web}, {startupFixed, "", ""}, {startupFixed, "", "short"},

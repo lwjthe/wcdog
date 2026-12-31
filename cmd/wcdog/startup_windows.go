@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"golang.org/x/sys/windows"
@@ -172,9 +173,42 @@ $ErrorActionPreference='Stop'
 $sch=[Activator]::CreateInstance([type]::GetTypeFromProgID('Schedule.Service'))
 $sch.Connect()
 $root=$sch.GetFolder('\')
-$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+$sid=$identity.User.Value
 $exe=$env:WCDOG_FIXED_PROGRAM
 $op=$env:WCDOG_LOGIN_ACTION
+
+# Task Scheduler may expose a short or unresolvable COM display name even
+# when the registration still contains the account's exact SID.
+function Assert-TaskUser([string]$value,[string]$field) {
+ if([string]::IsNullOrWhiteSpace($value)){throw ('missing-'+$field)}
+ $comparison=[StringComparison]::OrdinalIgnoreCase
+ if([string]::Equals($value,$sid,$comparison)){return}
+ if($value -match '^S-\d+(-\d+)+$'){throw ('foreign-'+$field)}
+ $current=$null
+ try{$current=$identity.Name}catch{}
+ $local=[Environment]::MachineName+'\'
+ $qualified=$value
+ if($value.StartsWith('.\')){$qualified=$local+$value.Substring(2)}
+ elseif(!$value.Contains('\') -and [string]::Equals($current,($local+$value),$comparison)){return}
+ if([string]::Equals($current,$qualified,$comparison)){return}
+ try{$resolved=([Security.Principal.NTAccount]::new($qualified)).Translate([Security.Principal.SecurityIdentifier]).Value}
+ catch{throw ('unmapped-'+$field)}
+ if($resolved -ne $sid){throw ('foreign-'+$field)}
+}
+function Assert-TaskAccounts([string]$registration) {
+ $xml=[Xml.XmlDocument]::new()
+ $xml.XmlResolver=$null
+ $xml.LoadXml($registration)
+ $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
+ $ns.AddNamespace('t','http://schemas.microsoft.com/windows/2004/02/mit/task')
+ $principal=$xml.SelectNodes('/t:Task/t:Principals/t:Principal/t:UserId',$ns)
+ $trigger=$xml.SelectNodes('/t:Task/t:Triggers/t:LogonTrigger/t:UserId',$ns)
+ if($principal.Count -ne 1){throw 'missing-principal'}
+ if($trigger.Count -ne 1){throw 'missing-trigger'}
+ Assert-TaskUser $principal.Item(0).InnerText 'principal'
+ Assert-TaskUser $trigger.Item(0).InnerText 'trigger'
+}
 `
 
 const findTask = `
@@ -189,15 +223,12 @@ try{$t=$root.GetTask($name)}catch{
 const taskScript = schedulerSession + `
 $name='WCDog-Login-'+$sid
 ` + findTask + `
-if($null -ne $t){
- $def=$t.Definition
- $id=$def.Principal.UserId
- if($id -ne $sid){$id=([Security.Principal.NTAccount]::new($id)).Translate([Security.Principal.SecurityIdentifier]).Value}
+function Assert-LoginTask($def,[string]$registration) {
  if($def.Triggers.Count -ne 1 -or $def.Triggers.Item(1).Type -ne 9){throw 'Unexpected WCDog trigger'}
- $logon=$def.Triggers.Item(1).UserId
- if($logon -ne $sid){$logon=([Security.Principal.NTAccount]::new($logon)).Translate([Security.Principal.SecurityIdentifier]).Value}
- if($logon -ne $sid -or $def.RegistrationInfo.Description -ne 'WCDog desktop recovery v1' -or $id -ne $sid -or $def.Principal.LogonType -ne 3 -or $def.Principal.RunLevel -ne 0 -or $def.Actions.Count -ne 1 -or $def.Actions.Item(1).Path -ne $exe -or $def.Actions.Item(1).Arguments -ne '--login' -or $def.Triggers.Count -ne 1 -or $def.Triggers.Item(1).Type -ne 9 -or !$def.Triggers.Item(1).Enabled){throw 'Unrecognized WCDog task'}
+ if($def.RegistrationInfo.Description -ne 'WCDog desktop recovery v1' -or $def.Principal.LogonType -ne 3 -or $def.Principal.RunLevel -ne 0 -or $def.Actions.Count -ne 1 -or $def.Actions.Item(1).Type -ne 0 -or $def.Actions.Item(1).Path -ne $exe -or $def.Actions.Item(1).Arguments -cne '--login' -or !$def.Triggers.Item(1).Enabled){throw 'Unrecognized WCDog task'}
+ Assert-TaskAccounts $registration
 }
+if($null -ne $t){Assert-LoginTask $t.Definition $t.Xml}
 if($op -eq 'status'){
  if($null -ne $t -and $t.Enabled){'on'}else{'off'}
  exit 0
@@ -229,12 +260,13 @@ if($op -eq 'on' -or $op -eq 'preview'){
  $d.Settings.StopIfGoingOnBatteries=$false
  $d.Settings.RestartInterval='PT1M'
  $d.Settings.RestartCount=3
+ Assert-LoginTask $d $d.XmlText
  if($op -eq 'preview'){
-  if($d.Actions.Item(1).Arguments -ne '--login' -or $d.Principal.RunLevel -ne 0 -or $d.Principal.LogonType -ne 3 -or $d.Triggers.Item(1).Type -ne 9){throw 'unexpected definition'}
   'valid'
   exit 0
  }
  $t=$root.RegisterTaskDefinition($name,$d,2,$sid,$null,3)
+ Assert-LoginTask $t.Definition $t.Xml
  }else{$t.Enabled=$true}
  if(!$t.Enabled){throw 'Logon task not enabled'}
  if($t.State -ne 4){try{$null=$t.Run($null)}catch{'next-login';exit 0}}
@@ -263,15 +295,47 @@ func runTaskScript(script, action string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
+	// Windows PowerShell may use the OEM code page for redirected errors.
+	// Send only the exception message in an ASCII envelope, never the script.
+	script = "try {\n" + script + `
+} catch {
+ $message=[Text.Encoding]::UTF8.GetBytes($_.Exception.Message)
+ Write-Output ('WCDOG_ERROR='+[Convert]::ToBase64String($message))
+ exit 1
+}`
 	cmd := exec.CommandContext(ctx, filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoProfile", "-NonInteractive", "-Command", script)
 	cmd.Dir = sys
 	cmd.Env = append(os.Environ(), "WCDOG_LOGIN_ACTION="+action, "WCDOG_FIXED_PROGRAM="+exe)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	b, x := cmd.CombinedOutput()
 	if x != nil {
-		return "", fmt.Errorf("登录任务操作失败 %w\n%.400s", x, b)
+		if ctx.Err() != nil {
+			return "", errors.New("任务计划程序响应超时，请检查服务状态后刷新")
+		}
+		return "", taskFailure(b, x)
 	}
 	return strings.TrimSpace(string(b)), nil
+}
+
+func taskFailure(output []byte, cause error) error {
+	_, encoded, found := strings.Cut(string(output), "WCDOG_ERROR=")
+	if !found {
+		return fmt.Errorf("无法执行 Windows 计划任务操作，请检查 PowerShell 和任务计划程序。%w", cause)
+	}
+	data, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil || len(data) == 0 {
+		return fmt.Errorf("无法读取 Windows 计划任务错误。%w", cause)
+	}
+	msg := string(data)
+	switch msg {
+	case "missing-principal", "missing-trigger":
+		return errors.New("计划任务缺少唯一的运行账号或登录触发账号。请核对当前账号的 WCDog 任务。")
+	case "foreign-principal", "foreign-trigger":
+		return errors.New("计划任务的账号与当前 Windows 账号不一致。请用设置守护的账号登录，勿覆盖其他账号的任务。")
+	case "unmapped-principal", "unmapped-trigger":
+		return errors.New("Windows 无法识别计划任务中的账号。请核对生产机本地账号及计算机名，勿直接复制其他电脑的计划任务。")
+	}
+	return fmt.Errorf("Windows 计划任务操作失败。%.400s", msg)
 }
 
 var startupEnabled, startupMismatch bool

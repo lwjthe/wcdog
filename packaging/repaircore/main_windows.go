@@ -23,6 +23,7 @@ const previous = "46d47590f9625892494895230758e17317ddbbda4b2963ac12e75c26d79ee1
 const startupFixed = "4af3f2c21b44bd58996132c2541731f7096e604d760e3efc19758ed5be9a6e0d"
 const webBeforeLogin = "44df3939d718d75ee9dd7c1771af7222a2431eca6fba3130a8ccb1c1f131b203"
 const webBeforeSmoothing = "791538e02bd50fffb7a28deda98ca7ce0f33dc7d8a9bb06e95e08777bbca45f0"
+const webBeforeTaskIdentity = "2275110f952f15f3b826b170edf41f910a463aa4fd08a4d4d392e8cc5581fda0"
 
 // Set exactly one digest at build time. Never accept a path or hash from
 // an unelevated caller or overwrite a backup from the earlier repair.
@@ -50,6 +51,9 @@ func selectUpdate(installed, fix, web string) (updatePlan, error) {
 		case webBeforeSmoothing:
 			from = webBeforeSmoothing
 			p.backup = "WCDog.before-smoothing.exe"
+		case webBeforeTaskIdentity:
+			from = webBeforeTaskIdentity
+			p.backup = "WCDog.before-task-identity.exe"
 		}
 	default:
 		return p, errors.New("升级包需要且只能指定一个目标版本")
@@ -272,7 +276,7 @@ func main() {
 	err := run()
 	msg := "WCDogCore 已更新，后台守护列表读取成功。"
 	if webBuild != "" {
-		msg += "请退出旧管理窗口，用普通权限打开同包的 WCDog-Web.exe，点击“开机自启”。"
+		msg += "请退出旧管理窗口，用普通权限打开同包的 WCDog-Web.exe。在“开机自启”中刷新状态。如守护自启已开启，无需再次点击开关。"
 	}
 	if err != nil {
 		msg = "修复未完成。" + err.Error()
